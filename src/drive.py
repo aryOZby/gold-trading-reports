@@ -5,6 +5,7 @@ Uses the drive.file scope: the app only sees the folders and files it created it
 
 from __future__ import annotations
 
+import mimetypes
 from pathlib import Path
 
 from .google_auth import DRIVE_SCOPE, load_credentials
@@ -47,7 +48,8 @@ def upload_month(service, root_folder: str, label: str, files: list[Path]) -> st
     root = ensure_folder(service, root_folder)
     month = ensure_folder(service, label, root["id"])
     for path in files:
-        media = MediaFileUpload(str(path), mimetype=XLSX_MIME, resumable=False)
+        mime = XLSX_MIME if path.suffix == ".xlsx" else mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        media = MediaFileUpload(str(path), mimetype=mime, resumable=False)
         existing = _find(service, path.name, month["id"])
         if existing:
             service.files().update(fileId=existing["id"], media_body=media).execute()

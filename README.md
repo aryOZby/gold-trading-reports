@@ -32,7 +32,13 @@ Results: **Profit**, **Loss**, **Breakeven** (net zero), **Open** (still running
 
 Position outcomes: `TP`, `SL`, `Breakeven` (stopped at the entry after the SL was moved), `Friday close`, `Closed by EA`, `Manual`, `Stop out`, or the not-executed reason. Net profit includes commission and swap.
 
-The email has a one-table summary of all groups, the workbooks attached, and a link to the month's Drive folder.
+The email has a one-table summary of all groups, charts, the workbooks attached, and a link to the month's Drive folder.
+
+Charts (also saved as PNG next to the workbooks): net profit and results per group, cumulative net profit through the month, the TP hit rate per TP row, and net profit per month over the last months.
+
+### AI review
+
+With `ai.enabled: true` and `OPENAI_API_KEY` in `.env`, an OpenAI model (`ai.model`) gets the month's statistics per group and writes a review in Hebrew, added to the email and saved as `<month> AI review.md`. The numbers are computed by this service; the model only reads them. It receives per group: results, win rate, average win and loss, profit factor, drawdown, results by side, strategy and session, how the position on every TP row ended (its net is the what-if of trading only that TP), one line per signal, and the same totals for the last `ai.trend_months` months. Nothing else is sent (no account details or Telegram data). `ai.context` adds your own notes, e.g. which groups trade live. It is advice only and changes nothing. If the model fails, the report goes out without the review and the error is in the log.
 
 In Google Drive the workbooks go to `Gold Trading Reports\2026-11\`. Running a month again replaces the files in place. The app uses the `drive.file` scope, so it can only see the folders and files it created.
 

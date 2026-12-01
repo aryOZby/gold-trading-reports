@@ -11,17 +11,62 @@ import argparse
 import logging
 import sys
 from datetime import datetime
+from html import escape
 from logging.handlers import RotatingFileHandler
 
 from src.config import load_config
 from src.drive import build_service, upload_month
 from src.excel import workbook_path, write_group_workbook
 from src.journal import read_journal
-from src.mailer import build_message, send, summary_html
+from src.ai_review import build_prompt, review, review_html
+from src.analysis import group_stats, month_trend, trade_rows
+from src.charts import equity_chart, groups_chart, tp_rows_chart, trend_chart
+from src.mailer import build_message, charts_html, send, summary_html
 from src.report import build_month, summarize
 from src.schedule import is_done, mark_done, month_label, parse_month, previous_month
 
 _LOG = logging.getLogger("reports")
+
+
+def earlier_months(year: int, month: int, count: int) -> list[tuple[int, int]]:
+    out = []
+    for _ in range(count):
+        year, month = (year - 1, 12) if month == 1 else (year, month - 1)
+        out.append((year, month))
+    return out
+
+
+def trend_for(journal, year: int, month: int, cfg) -> dict:
+    months = [(year, month), *earlier_months(year, month, cfg.ai.trend_months)]
+    by_month = {
+        month_label(y, m): build_month(journal, y, m, cfg.breakeven_tolerance, cfg.friday_close) for y, m in months
+    }
+    return month_trend({k: v for k, v in by_month.items() if v})
+
+
+def build_charts(month_dir, label: str, named: dict, journal, year: int, month: int, cfg) -> list:
+    charts = []
+    try:
+        charts.append(groups_chart(month_dir / f"{label} chart groups.png", label, named))
+        charts.append(equity_chart(month_dir / f"{label} chart profit.png", label, named))
+        charts.append(tp_rows_chart(month_dir / f"{label} chart TP rows.png", label, named))
+        charts.append(trend_chart(month_dir / f"{label} chart months.png", trend_for(journal, year, month, cfg), cfg.groups))
+    except Exception:
+        _LOG.exception("Charts failed — the report goes out without them")
+    return [c for c in charts if c is not None]
+
+
+def ai_review(label: str, by_group: dict, journal, year: int, month: int, cfg) -> str:
+    groups = {
+        f"G{g} {cfg.group_name(g)}": {"stats": group_stats(trades), "trades": trade_rows(trades)}
+        for g, trades in sorted(by_group.items())
+    }
+    trend = {
+        m: {f"G{g} {cfg.group_name(g)}": v for g, v in rows.items()}
+        for m, rows in trend_for(journal, year, month, cfg).items()
+        if m != label
+    }
+    return review(cfg.ai, build_prompt(label, groups, trend, cfg.ai.context))
 
 
 def setup_logging(logs_dir) -> None:
@@ -81,11 +126,26 @@ def main(argv: list[str] | None = None) -> int:
             label, group, name, s.trades, s.wins, s.losses, s.breakeven, s.not_executed, s.open, s.profit, path,
         )
 
+    month_dir = cfg.reports_dir / label
+    named = {f"G{g} {cfg.group_name(g)}": by_group[g] for g in sorted(by_group)}
+    charts = build_charts(month_dir, label, named, journal, year, month, cfg)
+    review_text = ""
+    review_note = ""
+    if cfg.ai.enabled and (do_email or do_drive):
+        try:
+            review_text = ai_review(label, by_group, journal, year, month, cfg)
+            (month_dir / f"{label} AI review.md").write_text(review_text, encoding="utf-8")
+            _LOG.info("AI review of %s written by %s", label, cfg.ai.model)
+        except Exception as exc:
+            _LOG.exception("AI review failed")
+            review_note = f"<p dir='rtl'>ניתוח ה-AI לא נוצר החודש ({escape(type(exc).__name__)}). פרטים ב-logs\\reports.log.</p>"
+    extra = charts + ([month_dir / f"{label} AI review.md"] if review_text else [])
+
     failed = False
     drive_link = ""
     if do_drive:
         try:
-            drive_link = upload_month(build_service(cfg.google.token_file), cfg.drive.folder, label, files)
+            drive_link = upload_month(build_service(cfg.google.token_file), cfg.drive.folder, label, files + extra)
             _LOG.info("Report %s uploaded to Google Drive: %s", label, drive_link)
             if scheduled:
                 mark_done(cfg.data_dir, label, "drive", now)
@@ -95,8 +155,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if do_email:
         try:
-            html = summary_html(label, rows, drive_link)
-            msg = build_message(cfg.email, f"Gold Trading — monthly report {label}", html, files)
+            html = summary_html(label, rows, drive_link) + charts_html(charts)
+            html += review_html(review_text) if review_text else review_note
+            attachments = files + ([month_dir / f"{label} AI review.md"] if review_text else [])
+            msg = build_message(cfg.email, f"Gold Trading — monthly report {label}", html, attachments, charts)
             send(cfg.email, msg, cfg.google.token_file)
             _LOG.info("Report %s emailed to %s", label, ", ".join(cfg.email.to))
             if scheduled:

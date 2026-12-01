@@ -37,6 +37,16 @@ class DriveConfig:
 
 
 @dataclass(frozen=True)
+class AiConfig:
+    enabled: bool
+    model: str
+    api_key: str
+    trend_months: int
+    timeout_sec: int
+    context: str
+
+
+@dataclass(frozen=True)
 class AppConfig:
     tz: ZoneInfo
     journal_dir: Path
@@ -49,6 +59,7 @@ class AppConfig:
     email: EmailConfig
     drive: DriveConfig
     google: GoogleConfig
+    ai: AiConfig
 
     def group_name(self, slot: int) -> str:
         return self.groups.get(slot, f"Group {slot}")
@@ -71,6 +82,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         to = [to]
     drive = raw.get("drive") or {}
     google = raw.get("google") or {}
+    ai = raw.get("ai") or {}
     method = str(mail.get("method") or "gmail_api")
     if method not in ("gmail_api", "smtp"):
         raise ValueError(f"email.method must be gmail_api or smtp, got {method}")
@@ -100,5 +112,13 @@ def load_config(path: Path | None = None) -> AppConfig:
         google=GoogleConfig(
             client_file=_resolve(str(google.get("client_file") or "secrets/google_client.json")),
             token_file=_resolve(str(google.get("token_file") or "secrets/google_token.json")),
+        ),
+        ai=AiConfig(
+            enabled=bool(ai.get("enabled", False)),
+            model=str(ai.get("model") or "gpt-5"),
+            api_key=os.getenv("OPENAI_API_KEY", ""),
+            trend_months=int(ai.get("trend_months", 3)),
+            timeout_sec=int(ai.get("timeout_sec", 300)),
+            context=str(ai.get("context") or ""),
         ),
     )

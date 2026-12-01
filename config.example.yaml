@@ -39,3 +39,12 @@ email:
 drive:
   enabled: false
   folder: Gold Trading Reports
+
+# Written review of the month in Hebrew by an OpenAI model, added to the email. Advice only.
+# Key goes in .env as OPENAI_API_KEY. Without it (or if the model fails) the report goes out without the review.
+ai:
+  enabled: false
+  model: gpt-5
+  trend_months: 3     # earlier months compared with this one
+  # Anything the model should know, e.g. which groups trade live or what you are testing.
+  context: ""

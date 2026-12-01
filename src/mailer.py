@@ -35,7 +35,16 @@ def summary_html(month_label: str, rows: list[tuple[str, Summary]], drive_link: 
     )
 
 
-def build_message(cfg: EmailConfig, subject: str, html: str, attachments: list[Path]) -> EmailMessage:
+def charts_html(charts: list[Path]) -> str:
+    """Charts shown inside the email; build_message attaches them under these ids."""
+    return "".join(
+        f"<p><img src='cid:chart{i}' alt='{escape(path.stem)}' style='max-width:100%'></p>" for i, path in enumerate(charts)
+    )
+
+
+def build_message(
+    cfg: EmailConfig, subject: str, html: str, attachments: list[Path], charts: list[Path] | None = None
+) -> EmailMessage:
     msg = EmailMessage()
     msg["Subject"] = subject
     if cfg.sender:
@@ -43,8 +52,15 @@ def build_message(cfg: EmailConfig, subject: str, html: str, attachments: list[P
     msg["To"] = ", ".join(cfg.to)
     msg.set_content("This report is best viewed in an HTML-capable mail client. The Excel files are attached.")
     msg.add_alternative(html, subtype="html")
+    html_part = msg.get_payload()[1]
+    for i, path in enumerate(charts or []):
+        html_part.add_related(path.read_bytes(), maintype="image", subtype="png", cid=f"<chart{i}>", filename=path.name)
     for path in attachments:
-        msg.add_attachment(path.read_bytes(), maintype=_XLSX[0], subtype=_XLSX[1], filename=path.name)
+        if path.suffix == ".xlsx":
+            maintype, subtype = _XLSX
+        else:
+            maintype, subtype = "text", "markdown"
+        msg.add_attachment(path.read_bytes(), maintype=maintype, subtype=subtype, filename=path.name)
     return msg
 
 

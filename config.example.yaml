@@ -21,7 +21,7 @@ groups:
   7: Alphabet Forex
   8: Alphabet Free
   9: Group 9
-  10: Group 10
+  10: Trading Master
 
 # One Google sign-in for Gmail and Drive. One-time setup: scripts\authorize_google.py (see README).
 google:

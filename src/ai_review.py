@@ -13,6 +13,7 @@ STRATEGIES = {
     "S2": "Market entry, one position per TP, SL to entry after TP1",
     "S3": "Limit order at the signal entry, one position per TP",
     "S6": "One position only",
+    "S8": "Market entry, positions only on the last 2 TPs of the signal, SL to entry when the 2nd TP from the end is hit",
 }
 
 SYSTEM = """אתה אנליסט מסחר מנוסה שבודק את תוצאות החודש של מערכת שמעתיקה איתותי זהב (XAUUSD) מקבוצות טלגרם.
